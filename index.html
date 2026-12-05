@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enak</title>
+<style>
+  :root { --blue: #8fb6e3; --white: #f2f7ff; --ink: #05070f; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: var(--ink) linear-gradient(#03040b, #1b335c 55%, #05070f); color: var(--white);
+               font-family: "Segoe UI", system-ui, sans-serif; }
+
+  canvas, video, .shade, #enter { position: fixed; inset: 0; width: 100%; height: 100%; }
+  video { object-fit: cover; opacity: 0; transition: opacity 1s; }
+  video.on { opacity: .9; }
+  .shade { pointer-events: none; background: radial-gradient(ellipse at center, transparent 30%, rgba(3,4,10,.85)); }
+
+  /* VHS camcorder overlay */
+  .vhs { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  .vhs > * { position: absolute; }
+  .tint { inset: 0; background: linear-gradient(180deg, rgba(40,80,150,.35), transparent 45%, rgba(20,45,100,.5));
+          mix-blend-mode: screen; }
+  .lines { inset: 0; background: repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.28) 2px 4px); }
+  .grain {
+    inset: -100px; opacity: .16;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain .5s steps(5) infinite;
+  }
+  .band { left: 0; right: 0; top: -20%; height: 14%;
+          background: linear-gradient(transparent, rgba(190,220,255,.13), transparent);
+          animation: band 7s linear infinite; }
+  /* Tunnel vision: clear behind the name, near black at the edges. */
+  .tunnel { inset: 0; background:
+      radial-gradient(ellipse 65% 60% at center, rgba(0,0,0,.25) 0%, rgba(0,0,0,.45) 40%, rgba(0,0,0,.92) 85%, #000 100%),
+      linear-gradient(90deg, #000, transparent 22%, transparent 78%, #000); }
+  .frame { inset: 22px; opacity: .75;
+           background:
+             linear-gradient(#fff 0 0) left top / 34px 2px, linear-gradient(#fff 0 0) left top / 2px 34px,
+             linear-gradient(#fff 0 0) right top / 34px 2px, linear-gradient(#fff 0 0) right top / 2px 34px,
+             linear-gradient(#fff 0 0) left bottom / 34px 2px, linear-gradient(#fff 0 0) left bottom / 2px 34px,
+             linear-gradient(#fff 0 0) right bottom / 34px 2px, linear-gradient(#fff 0 0) right bottom / 2px 34px;
+           background-repeat: no-repeat; }
+  .rec, .count { font: 700 1rem Consolas, monospace; letter-spacing: .15em; text-shadow: 2px 0 #3b6fc4, -2px 0 #000; }
+  .rec { left: 40px; top: 38px; }
+  .rec::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: .6em;
+                 border-radius: 50%; background: #fff; animation: blink 1.2s steps(1) infinite; }
+  .count { right: 40px; bottom: 38px; }
+
+  @keyframes grain { 0% { translate: 0 0; } 20% { translate: -60px 40px; } 40% { translate: 50px -30px; }
+                     60% { translate: -20px -60px; } 80% { translate: 70px 50px; } }
+  @keyframes band { to { top: 110%; } }
+
+  #glow {
+    position: fixed; left: 0; top: 0; width: 520px; height: 520px; margin: -260px 0 0 -260px;
+    border-radius: 50%; pointer-events: none; translate: 50vw 40vh;
+    background: radial-gradient(circle, rgba(143,182,227,.16), transparent 65%);
+  }
+
+  /* Intro screen */
+  #enter {
+    z-index: 5; display: grid; place-items: center; color: var(--white);
+    background: rgba(5,7,15,.82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    font: 300 1rem "Segoe UI", system-ui, sans-serif; letter-spacing: .6em; text-transform: uppercase;
+    transition: opacity 3s, visibility 3s;
+  }
+  #enter span { animation: breathe 2.4s ease-in-out infinite; }
+  .tap { position: fixed; left: 0; right: 0; bottom: 70px; text-align: center; pointer-events: none;
+         font-size: .8rem; letter-spacing: .3em; text-transform: uppercase; text-shadow: 0 2px 8px #000; }
+  #enter.gone { opacity: 0; visibility: hidden; }
+
+  main { position: relative; height: 100%; overflow-y: auto; display: flex; padding: 2rem 1rem; }
+  .stack { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 1.4rem; }
+
+  h1 { display: flex; font-size: clamp(4.5rem, 20vw, 13rem); font-family: "Arial Black", "Segoe UI Black", Impact, sans-serif; font-weight: 900; line-height: 1.1;
+       letter-spacing: .04em; text-transform: uppercase; }
+  h1 span {
+    background: linear-gradient(180deg, #fff 55%, #b9d6f7);
+    background-clip: text; -webkit-background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 22px rgba(143,182,227,.55));
+    transition: translate .25s, filter .25s;
+  }
+  h1 span:hover { translate: 0 -12px; filter: drop-shadow(0 0 34px #fff); }
+
+  h1 span {
+    opacity: 0; translate: 0 50px; filter: blur(16px);
+    transition: opacity 3s, translate 3s, filter 3s;
+  }
+  body.entered h1 span { opacity: 1; translate: 0; filter: drop-shadow(0 6px 0 #1d355e) drop-shadow(0 14px 22px rgba(0,0,0,.85)) drop-shadow(0 0 28px rgba(190,220,255,.7)); }
+  body.entered h1 span:hover { translate: 0 -12px; filter: drop-shadow(0 6px 0 #1d355e) drop-shadow(0 0 40px #fff); transition-delay: 0s; }
+  h1 span {
+    background-image: linear-gradient(105deg, transparent 40%, #fff 50%, transparent 60%),
+                      linear-gradient(180deg, #fff 55%, #b9d6f7);
+    background-size: 600% 100%, 100% 100%;
+    background-repeat: no-repeat;
+    animation: sweep 5s ease-in-out infinite;
+  }
+  @keyframes sweep { 0%, 40% { background-position: 100% 0, 0 0; } 80%, 100% { background-position: 0 0, 0 0; } }
+  .panel { rotate: 0deg; transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+
+  .typed { min-height: 1.5em; color: #fff; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; font-size: 1.05rem; text-align: center; text-shadow: 0 2px 8px #000, 0 0 16px rgba(143,182,227,.9); }
+  .typed::after { content: "|"; animation: blink 1s steps(1) infinite; }
+
+  .panel {
+    width: min(372px, 90vw);
+    display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 1rem;
+    border-radius: 28px; border: 1px solid rgba(242,247,255,.14);
+    background: rgba(143,182,227,.07); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  .insta {
+    display: flex; justify-content: center; align-items: center; gap: .6rem; align-self: stretch;
+    padding: .85rem; border-radius: 16px; background: rgba(242,247,255,.09);
+    color: var(--white); text-decoration: none; font-weight: 600;
+    transition: background .25s, color .25s, translate .25s;
+  }
+  .insta:hover, .insta:focus-visible { background: var(--white); color: #12213a; translate: 0 -3px; }
+  .psn { border: 0; cursor: pointer; font: 600 1rem 'Segoe UI', system-ui, sans-serif; }
+  .psn img { width: 1.6rem; height: 1.6rem; }
+  /* Darken the white logo when the button turns white. */
+  .psn:hover img, .psn:focus-visible img { filter: brightness(0); }
+  .insta.hen img { width: 2rem; height: 2rem; object-fit: contain; filter: drop-shadow(0 0 1px #000); }
+  .insta svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .stack > * { opacity: 0; translate: 0 30px; transition: opacity 3s, translate 3s; }
+  body.entered .stack > * { opacity: 1; translate: 0; }
+  
+  @keyframes breathe { 50% { opacity: .35; } }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    #enter span, .typed::after, h1 span, .grain, .band, .rec::before { animation: none; }
+    .band { display: none; }
+    h1 span { transition: none; translate: 0; }
+    .stack > * { transition: none; translate: 0; }
+  }
+  #enter span { transition: filter .8s; }
+  #enter.gone span { filter: opacity(0); }
+  #enter.gone { transition-delay: .8s; }
+  body.entered .stack > *, body.entered h1 span { transition-delay: .8s; }
+  body.entered h1 span:hover { transition-delay: 0s; }
+</style>
+</head>
+<body>
+  <canvas aria-hidden="true"></canvas>
+  <!-- Put your edit next to this page as background.mp4 and it replaces the ocean scene. -->
+  <video src="background.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+  <div class="shade"></div>
+  <div class="vhs" aria-hidden="true">
+    <div class="tint"></div>
+    <div class="lines"></div>
+    <div class="grain"></div>
+    <div class="band"></div>
+    <div class="tunnel"></div>
+    <div class="frame"></div>
+    <div class="rec">REC</div>
+    <div class="count">00:00:00</div>
+  </div>
+  <div id="glow"></div>
+
+  <main inert>
+    <div class="stack">
+      <h1 aria-label="Enak"><span style="--d:0.15s">E</span><span style="--d:0.27s">n</span><span style="--d:0.39s">a</span><span style="--d:0.51s">k</span></h1>
+      <p class="typed" aria-hidden="true"></p>
+      <div class="panel">
+        <a class="insta" href="https://www.instagram.com/methodizts/" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6"/></svg>
+          @methodizts
+        </a>
+        <button class="insta psn" type="button" data-id="Enakkk" aria-live="polite">
+          <img src="psn.png" alt="">
+          <span>Enakkk</span>
+        </button>
+        <button class="insta psn hen" type="button" data-id="Pure_Calendar09" aria-live="polite">
+          <img src="goldhen.png" alt="GoldHEN">
+          <span>Pure_Calendar09</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <div id="enter" aria-hidden="true"><span>Loading...</span></div>
+  <p class="tap" hidden>tap anywhere for sound</p>
+
+<script>
+  const canvas = document.querySelector('canvas');
+  const gl = canvas.getContext('webgl');
+  const video = document.querySelector('video');
+  const enter = document.getElementById('enter');
+  const glow = document.getElementById('glow');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const START = 5; // seconds into background.mp4
+  let aim = 0, look = 0, uRes, uTime, uLook;
+
+  const FRAGMENT = `
+    precision highp float;
+    uniform vec2 res;
+    uniform float time, look;
+
+    float hash(vec2 p) {
+      vec3 q = fract(vec3(p.xyx) * 0.1031);
+      q += dot(q, q.yzx + 33.33);
+      return fract((q.x + q.y) * q.z);
+    }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+                 mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 5; i++) {
+        v += a * noise(p);
+        p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    vec3 moonDir() { return normalize(vec3(0.28 * res.x / res.y, 0.36, 1.0)); }
+
+    vec3 sky(vec3 d, float detail) {
+      float up = max(d.y, 0.0);
+      vec3 col = mix(vec3(0.17, 0.26, 0.40), vec3(0.008, 0.016, 0.045), pow(min(up * 1.6, 1.0), 0.55));
+      float m = max(dot(d, moonDir()), 0.0);
+      float cloud = smoothstep(0.46, 0.82, fbm(d.xz / (up + 0.12) * 1.3 + vec2(time * 0.012, 0.0)))
+                    * smoothstep(0.0, 0.12, up);
+
+      if (detail > 0.5) {
+        vec2 g = d.xy / d.z * 260.0;
+        float star = step(0.994, hash(floor(g))) * smoothstep(0.45, 0.0, length(fract(g) - 0.5));
+        col += star * (0.5 + 0.5 * sin(time * 2.0 + hash(floor(g)) * 60.0)) * smoothstep(0.02, 0.25, up);
+        float disc = smoothstep(0.99935, 0.99950, m);
+        col = mix(col, vec3(0.93, 0.95, 1.0) * (0.72 + 0.4 * fbm(d.xy * 90.0)), disc);
+      }
+      col += vec3(0.45, 0.56, 0.75) * (pow(m, 600.0) * 0.5 + pow(m, 40.0) * 0.22);
+
+      vec3 lit = vec3(0.05, 0.08, 0.13) + vec3(0.55, 0.66, 0.84) * pow(m, 14.0);
+      return mix(col, lit, cloud * 0.85);
+    }
+
+    float swell(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p + vec2(time * 0.35, time * 0.22));
+        p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+        a *= 0.48;
+      }
+      return v;
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy - 0.5 * res) / res.y;
+      vec3 d = normalize(vec3(uv.x + look, uv.y + 0.08, 1.0));
+      vec3 col;
+      if (d.y > 0.0) {
+        col = sky(d, 1.0);
+      } else {
+        float dist = 1.6 / max(-d.y, 0.001);
+        vec2 pos = d.xz * dist * vec2(0.75, 1.1);
+        float e = 0.08;
+        float h = swell(pos);
+        // Flatten distant waves so the horizon does not shimmer.
+        float rough = 0.75 / (1.0 + dist * 0.07);
+        vec3 n = normalize(vec3((h - swell(pos + vec2(e, 0))) / e * rough, 1.0,
+                                (h - swell(pos + vec2(0, e))) / e * rough));
+        vec3 r = reflect(d, n);
+        r.y = abs(r.y);
+        float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(-d, n), 0.0), 5.0);
+        col = mix(vec3(0.006, 0.022, 0.045), sky(r, 0.0), fresnel);
+        float glint = max(dot(r, moonDir()), 0.0);
+        col += vec3(0.75, 0.85, 1.0) * (pow(glint, 250.0) * 1.4 + pow(glint, 40.0) * 0.12);
+        col = mix(col, vec3(0.13, 0.20, 0.32), smoothstep(15.0, 120.0, dist));
+      }
+      col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+      gl_FragColor = vec4(col, 1.0);
+    }`;
+
+  function setup() {
+    const program = gl.createProgram();
+    for (const [kind, source] of [
+      [gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }'],
+      [gl.FRAGMENT_SHADER, FRAGMENT]
+    ]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
+    gl.useProgram(program);
+    // One oversized triangle covers the whole screen.
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    [uRes, uTime, uLook] = ['res', 'time', 'look'].map(name => gl.getUniformLocation(program, name));
+    return true;
+  }
+
+  const ready = gl ? setup() : false;
+
+  function draw(time) {
+    if (!ready || video.classList.contains('on')) return;
+    look += (aim - look) * 0.04;
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uTime, time / 1000);
+    gl.uniform1f(uLook, look);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function resize() {
+    // Capped resolution keeps the shader smooth on slower graphics chips.
+    const scale = Math.min(1, 1280 / innerWidth);
+    canvas.width = Math.round(innerWidth * scale);
+    canvas.height = Math.round(innerHeight * scale);
+    if (ready) gl.viewport(0, 0, canvas.width, canvas.height);
+    draw(0);
+  }
+
+  function loop(time) {
+    draw(time);
+    requestAnimationFrame(loop);
+  }
+
+  video.addEventListener('playing', () => {
+    video.classList.add('on');
+    canvas.style.display = 'none';
+  });
+
+  function type(words) {
+    const out = document.querySelector('.typed');
+    if (still) {
+      out.textContent = words[0];
+      return;
+    }
+    let word = 0, length = 0, step = 1;
+    (function tick() {
+      length += step;
+      out.textContent = words[word].slice(0, length);
+      let wait = step > 0 ? 90 : 45;
+      if (length === words[word].length) { step = -1; wait = 1800; }
+      else if (length === 0) { step = 1; word = (word + 1) % words.length; }
+      setTimeout(tick, wait);
+    })();
+  }
+
+  const hint = document.querySelector('.tap');
+
+  // Fades the loading screen away and shows the page; no click needed.
+  function reveal() {
+    enter.classList.add('gone');
+    document.body.classList.add('entered');
+    document.querySelector('main').inert = false;
+    // Edit these lines to change the typed text.
+    setTimeout(() => type(['welcome to my world', 'stay a while', 'follow @methodizts']), 800);
+  }
+
+  // Try with sound first. Browsers that block it still allow muted video, and the
+  // sound then comes on at the visitor's first tap or key press.
+  async function start() {
+    video.currentTime = START;
+    video.muted = false;
+    try {
+      await video.play();
+    } catch {
+      video.muted = true;
+      try { await video.play(); } catch {}
+      hint.hidden = false;
+      const unmute = () => {
+        video.muted = false;
+        video.play().then(() => {
+          hint.hidden = true;
+          removeEventListener('click', unmute);
+          removeEventListener('keydown', unmute);
+        }).catch(() => { video.muted = true; });
+      };
+      addEventListener('click', unmute);
+      addEventListener('keydown', unmute);
+    }
+  }
+
+  const count = document.querySelector('.count');
+  video.addEventListener('timeupdate', () => {
+    const t = Math.floor(video.currentTime);
+    count.textContent = [t / 3600, t / 60 % 60, t % 60]
+      .map(n => String(Math.floor(n)).padStart(2, '0')).join(':');
+  });
+  // The file has no seek index, so skipping only works once it is fully loaded into memory.
+  // Opened straight from disk, fetch is blocked and the video plays from the beginning.
+  fetch('background.mp4', { cache: 'no-cache' })
+    .then(response => {
+      if (!response.ok) throw new Error(response.status);
+      return response.blob();
+    })
+    .then(blob => {
+      video.src = URL.createObjectURL(blob);
+      return new Promise(done => video.addEventListener('loadedmetadata', done, { once: true }));
+    })
+    .catch(() => {})
+    .finally(async () => {
+      // Never leave the loading screen up if playback stalls.
+      await Promise.race([start(), new Promise(done => setTimeout(done, 1500))]);
+      reveal();
+    });
+
+  video.addEventListener('ended', () => {
+    video.currentTime = START;
+    video.play().catch(() => {});
+  });
+
+  for (const button of document.querySelectorAll('.psn')) {
+    const text = button.querySelector('span');
+    const id = button.dataset.id;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(id);
+        text.textContent = 'Copied ' + id;
+      } catch {
+        text.textContent = 'Add me: ' + id;
+      }
+      setTimeout(() => { text.textContent = id; }, 2000);
+    });
+  }
+
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => {
+    glow.style.translate = `${e.clientX}px ${e.clientY}px`;
+    aim = (e.clientX / innerWidth - 0.5) * 0.08;
+    if (still) return;
+    const panel = document.querySelector('.panel');
+    panel.style.setProperty('--ry', `${(e.clientX / innerWidth - 0.5) * 10}deg`);
+    panel.style.setProperty('--rx', `${(0.5 - e.clientY / innerHeight) * 10}deg`);
+  });
+
+  resize();
+  if (!still) requestAnimationFrame(loop);
+</script>
+</body>
+</html>
